@@ -1,0 +1,22 @@
+# Environment
+.env
+.env.local
+.env.prod
+
+# Backend
+backend/server
+backend/uploads/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+
+# Backups
+backups/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Docker
+docker-compose.override.yml

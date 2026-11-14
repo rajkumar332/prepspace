@@ -1,0 +1,2 @@
+DROP TABLE IF EXISTS tile_tags;
+DROP TABLE IF EXISTS tags;
