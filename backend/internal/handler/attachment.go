@@ -7,12 +7,37 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	db "prepspace/backend/internal/db/generated"
 	"prepspace/backend/internal/middleware"
 )
+
+// allowedMimeTypes is a strict allowlist; anything else is rejected.
+var allowedMimeTypes = map[string]bool{
+	"image/jpeg":      true,
+	"image/png":       true,
+	"image/gif":       true,
+	"image/webp":      true,
+	"application/pdf": true,
+	"text/plain":      true,
+}
+
+const maxUploadBytes = 50 << 20 // 50 MB
+
+// sanitizeFilename strips characters that could break Content-Disposition headers.
+func sanitizeFilename(name string) string {
+	name = filepath.Base(name)
+	name = strings.ReplaceAll(name, `"`, "")
+	name = strings.ReplaceAll(name, "\n", "")
+	name = strings.ReplaceAll(name, "\r", "")
+	if name == "" || name == "." {
+		name = "file"
+	}
+	return name
+}
 
 type AttachmentHandler struct {
 	queries   *db.Queries
@@ -97,8 +122,10 @@ func (h *AttachmentHandler) Upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := r.ParseMultipartForm(32 << 20); err != nil {
-		writeError(w, http.StatusBadRequest, "failed to parse form")
+	// Cap total request body to prevent DoS via large uploads.
+	r.Body = http.MaxBytesReader(w, r.Body, maxUploadBytes)
+	if err := r.ParseMultipartForm(10 << 20); err != nil {
+		writeError(w, http.StatusBadRequest, "file too large or invalid form")
 		return
 	}
 
@@ -109,6 +136,20 @@ func (h *AttachmentHandler) Upload(w http.ResponseWriter, r *http.Request) {
 	}
 	defer file.Close()
 
+	// Detect actual MIME type from file bytes (don't trust the client header).
+	buf := make([]byte, 512)
+	n, _ := file.Read(buf)
+	mimeType := http.DetectContentType(buf[:n])
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to process file")
+		return
+	}
+	if !allowedMimeTypes[mimeType] {
+		writeError(w, http.StatusBadRequest, "file type not allowed")
+		return
+	}
+
+	safeFilename := sanitizeFilename(header.Filename)
 	dir := filepath.Join(h.uploadsDir, tileID.String())
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to create upload directory")
@@ -116,8 +157,8 @@ func (h *AttachmentHandler) Upload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	fileID := uuid.New()
-	filename := fmt.Sprintf("%s_%s", fileID.String(), filepath.Base(header.Filename))
-	destPath := filepath.Join(dir, filename)
+	storedName := fmt.Sprintf("%s_%s", fileID.String(), safeFilename)
+	destPath := filepath.Join(dir, storedName)
 
 	dst, err := os.Create(destPath)
 	if err != nil {
@@ -132,12 +173,7 @@ func (h *AttachmentHandler) Upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	mimeType := header.Header.Get("Content-Type")
-	if mimeType == "" {
-		mimeType = "application/octet-stream"
-	}
-
-	attachment, err := h.queries.CreateAttachment(r.Context(), tileID, destPath, header.Filename, mimeType, size)
+	attachment, err := h.queries.CreateAttachment(r.Context(), tileID, destPath, safeFilename, mimeType, size)
 	if err != nil {
 		os.Remove(destPath)
 		writeError(w, http.StatusInternalServerError, "failed to record attachment")
@@ -177,7 +213,7 @@ func (h *AttachmentHandler) Download(w http.ResponseWriter, r *http.Request) {
 	}
 	defer f.Close()
 
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, attachment.OriginalName))
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, sanitizeFilename(attachment.OriginalName)))
 	w.Header().Set("Content-Type", attachment.MimeType)
 	io.Copy(w, f)
 }

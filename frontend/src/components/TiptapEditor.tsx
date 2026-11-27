@@ -83,8 +83,14 @@ export function TiptapEditor({ content, onChange, placeholder = 'Write something
             {'{ }'}
           </ToolbarButton>
           <ToolbarButton onClick={() => {
-            const url = window.prompt('Enter URL')
-            if (url) editor.chain().focus().setLink({ href: url }).run()
+            const url = window.prompt('Enter URL (must start with https:// or http://)')
+            if (url) {
+              if (/^https?:\/\//i.test(url)) {
+                editor.chain().focus().setLink({ href: url }).run()
+              } else {
+                window.alert('Only http:// and https:// URLs are allowed.')
+              }
+            }
           }} active={editor.isActive('link')} title="Link">
             Link
           </ToolbarButton>

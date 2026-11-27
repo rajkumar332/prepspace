@@ -19,6 +19,13 @@ func NewCodingHandler(queries *db.Queries) *CodingHandler {
 	return &CodingHandler{queries: queries}
 }
 
+var validCodingDifficulties = map[string]bool{
+	"easy": true, "medium": true, "hard": true,
+}
+var validCodingStatuses = map[string]bool{
+	"not_started": true, "in_progress": true, "solved": true, "needs_revision": true,
+}
+
 type codingQuestionResponse struct {
 	ID              string   `json:"id"`
 	TileID          string   `json:"tileId"`
@@ -147,6 +154,10 @@ func (h *CodingHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	difficulty := db.CodingDifficultyMedium
 	if req.Difficulty != "" {
+		if !validCodingDifficulties[req.Difficulty] {
+			writeError(w, http.StatusBadRequest, "invalid difficulty")
+			return
+		}
 		difficulty = db.CodingDifficulty(req.Difficulty)
 	}
 	language := "go"
@@ -196,10 +207,18 @@ func (h *CodingHandler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 	difficulty := db.CodingDifficultyMedium
 	if req.Difficulty != "" {
+		if !validCodingDifficulties[req.Difficulty] {
+			writeError(w, http.StatusBadRequest, "invalid difficulty")
+			return
+		}
 		difficulty = db.CodingDifficulty(req.Difficulty)
 	}
 	status := db.CodingStatusNotStarted
 	if req.Status != "" {
+		if !validCodingStatuses[req.Status] {
+			writeError(w, http.StatusBadRequest, "invalid status")
+			return
+		}
 		status = db.CodingStatus(req.Status)
 	}
 	cq, err := h.queries.UpdateCodingQuestion(r.Context(), req.Title, req.Problem, req.Solution, difficulty, status, req.Language, req.Source, req.Tags, req.TimeComplexity, req.SpaceComplexity, id, tileID)

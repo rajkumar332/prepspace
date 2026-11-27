@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	chimiddleware "github.com/go-chi/chi/v5/middleware"
+	"github.com/go-chi/httprate"
 	"github.com/joho/godotenv"
 	"prepspace/backend/internal/config"
 	"prepspace/backend/internal/db"
@@ -63,6 +64,14 @@ func main() {
 
 	cfg := config.Load()
 
+	// Warn loudly about insecure defaults so they're never silently used in prod.
+	if cfg.SessionSecret == "" || cfg.SessionSecret == "change-me-in-production" {
+		slog.Warn("SESSION_SECRET is using an insecure default — set a strong random secret in production")
+	}
+	if cfg.AllowedOrigin != "" && !cfg.CookieSecure {
+		slog.Warn("COOKIE_SECURE is false but ALLOWED_ORIGIN is set — cross-origin sessions will be blocked by browsers in production; set COOKIE_SECURE=true")
+	}
+
 	ctx := context.Background()
 	pool, err := db.Connect(ctx, cfg.DatabaseURL)
 	if err != nil {
@@ -99,8 +108,10 @@ func main() {
 	r.Get("/health", handler.Health)
 
 	r.Route("/api", func(r chi.Router) {
-		r.Post("/auth/register", authHandler.Register)
-		r.Post("/auth/login", authHandler.Login)
+		// 5 registration attempts per IP per hour — prevents email enumeration and account flooding.
+		r.With(httprate.LimitByIP(5, time.Hour)).Post("/auth/register", authHandler.Register)
+		// 10 login attempts per IP per 15 minutes — brute-force protection.
+		r.With(httprate.LimitByIP(10, 15*time.Minute)).Post("/auth/login", authHandler.Login)
 		r.Post("/auth/logout", authHandler.Logout)
 
 		r.Group(func(r chi.Router) {

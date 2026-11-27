@@ -19,6 +19,13 @@ func NewTileHandler(queries *db.Queries) *TileHandler {
 	return &TileHandler{queries: queries}
 }
 
+var validTileClassifications = map[string]bool{
+	"general": true, "coding": true, "resource": true, "revision": true, "project": true,
+}
+var validTileStatuses = map[string]bool{
+	"not_started": true, "in_progress": true, "completed": true, "needs_revision": true,
+}
+
 type tileResponse struct {
 	ID             string  `json:"id"`
 	WorkspaceID    string  `json:"workspaceId"`
@@ -107,6 +114,10 @@ func (h *TileHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	classification := db.TileClassificationGeneral
 	if req.Classification != "" {
+		if !validTileClassifications[req.Classification] {
+			writeError(w, http.StatusBadRequest, "invalid classification")
+			return
+		}
 		classification = db.TileClassification(req.Classification)
 	}
 	var sectionID *uuid.UUID
@@ -184,10 +195,18 @@ func (h *TileHandler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 	classification := db.TileClassificationGeneral
 	if req.Classification != "" {
+		if !validTileClassifications[req.Classification] {
+			writeError(w, http.StatusBadRequest, "invalid classification")
+			return
+		}
 		classification = db.TileClassification(req.Classification)
 	}
 	status := db.TileStatusNotStarted
 	if req.Status != "" {
+		if !validTileStatuses[req.Status] {
+			writeError(w, http.StatusBadRequest, "invalid status")
+			return
+		}
 		status = db.TileStatus(req.Status)
 	}
 	t, err := h.queries.UpdateTile(r.Context(), req.Title, req.Description, classification, status, id, wsID)

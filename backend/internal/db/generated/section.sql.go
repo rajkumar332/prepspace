@@ -66,10 +66,10 @@ func (q *Queries) UpdateSection(ctx context.Context, name string, collapsed bool
 	return s, err
 }
 
-const updateSectionPosition = `UPDATE sections SET position = $1, updated_at = NOW() WHERE id = $2`
+const updateSectionPosition = `UPDATE sections SET position = $1, updated_at = NOW() WHERE id = $2 AND workspace_id = $3`
 
-func (q *Queries) UpdateSectionPosition(ctx context.Context, position float64, id uuid.UUID) error {
-	_, err := q.pool.Exec(ctx, updateSectionPosition, position, id)
+func (q *Queries) UpdateSectionPosition(ctx context.Context, position float64, id, workspaceID uuid.UUID) error {
+	_, err := q.pool.Exec(ctx, updateSectionPosition, position, id, workspaceID)
 	return err
 }
 

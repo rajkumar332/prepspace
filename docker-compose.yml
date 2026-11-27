@@ -16,6 +16,34 @@ services:
       timeout: 5s
       retries: 5
 
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    environment:
+      DATABASE_URL: postgres://prepspace:prepspace@postgres:5432/prepspace?sslmode=disable
+      PORT: "8080"
+      SESSION_SECRET: dev-secret-change-in-production
+      COOKIE_SECURE: "false"
+    ports:
+      - "8080:8080"
+    volumes:
+      - uploads:/app/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
   pgadmin:
     image: dpage/pgadmin4:latest
     environment:
@@ -29,3 +57,4 @@ services:
 
 volumes:
   pgdata:
+  uploads:

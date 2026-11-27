@@ -167,7 +167,7 @@ func (h *SectionHandler) Reorder(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
-	_, err := h.getWorkspaceID(r, user.ID)
+	wsID, err := h.getWorkspaceID(r, user.ID)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "workspace not found")
 		return
@@ -193,7 +193,7 @@ func (h *SectionHandler) Reorder(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "invalid section id")
 			return
 		}
-		if err := h.queries.UpdateSectionPosition(r.Context(), item.Position, id); err != nil {
+		if err := h.queries.UpdateSectionPosition(r.Context(), item.Position, id, wsID); err != nil {
 			writeError(w, http.StatusInternalServerError, "failed to update position")
 			return
 		}
