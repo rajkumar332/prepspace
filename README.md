@@ -1,6 +1,7 @@
 # PrepSpace
 
 Personal preparation and knowledge management platform.
+Get a view here https://prepspace.vercel.app/
 
 ## Stack
 
